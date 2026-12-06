@@ -593,7 +593,27 @@ integration. Synthetic-only comparisons retain their pipeline interpretation.
 - [ ] Compile all eight tables and approve actual manuscript-width/print readability.
 - [ ] Obtain final human approval of Stage 3 caption/index wording and manuscript placement.
 - [ ] Review the final interpretation with the complete paper and related work.
-- [ ] Reconcile project-level checklist status and execution/PR attribution.
+- [x] Reconcile project-level checklist status and execution/PR attribution (Git audit through PR #18, 2026-12-06).
 
 No additional training, exclusions, tuning or protocol amendments are proposed
 by this initial review.
+
+## Merge and contribution record
+
+Git history confirms the following integration milestones; commit/merge dates
+do not replace the experiment execution dates recorded above.
+
+- X02 development pipeline and initial X03 launch setup: [PR #16](https://github.com/ryan-dozier/cap6614_diabetes_prediction/pull/16), merge
+  [8b451ea](https://github.com/ryan-dozier/cap6614_diabetes_prediction/commit/8b451ea); initial launch commits [44801cd](https://github.com/ryan-dozier/cap6614_diabetes_prediction/commit/44801cd) and [60d9a56](https://github.com/ryan-dozier/cap6614_diabetes_prediction/commit/60d9a56).
+- X03 verified resume/execution and results documentation: [PR #17](https://github.com/ryan-dozier/cap6614_diabetes_prediction/pull/17), implementation
+  [3c1d1c2](https://github.com/ryan-dozier/cap6614_diabetes_prediction/commit/3c1d1c2), results/analysis [89de778](https://github.com/ryan-dozier/cap6614_diabetes_prediction/commit/89de778), merge [22b9196](https://github.com/ryan-dozier/cap6614_diabetes_prediction/commit/22b9196)
+  on 2026-11-27.
+- Candidate A figure/table Stages 1–3: [PR #18](https://github.com/ryan-dozier/cap6614_diabetes_prediction/pull/18), implementation
+  [af29477](https://github.com/ryan-dozier/cap6614_diabetes_prediction/commit/af29477), merge [612ae91](https://github.com/ryan-dozier/cap6614_diabetes_prediction/commit/612ae91) on 2026-12-06.
+
+These commits are authored by Ryan Dozier (also recorded as `ryan-dozier`),
+with AI assistance documented in the project records. Execution credit follows
+the retained Newton logs and contributor confirmation, not Git authorship alone.
+Final manuscript placement/caption approval and LaTeX compilation remain pending.
+See the [project contribution log](../../PROJECT_CHECKLIST.md#contribution-log)
+for stage-level records and other contributors' work.

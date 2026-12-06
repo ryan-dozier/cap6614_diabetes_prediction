@@ -17,6 +17,7 @@ Instructions for current workflows:
 - [TabICL setup and usage](guides/tabicl_usage.md)
 - [TabPFN inference benchmarking](guides/tabpfn_benchmark.md)
 - [Comparison reporting](guides/reporting.md)
+- [NHANES adaptation reporting and Candidate A figure/table packages](guides/adaptation_reporting.md)
 - [Candidate A research launch planning and Newton jobs (X03A)](guides/x03_research_execution.md)
 
 ## Workflow shortcuts
@@ -25,6 +26,7 @@ Instructions for current workflows:
 - [Pinned TabICL checkpoint download and verification](guides/tabicl_usage.md#pinned-checkpoint-setup)
 - [Full preparation and analysis command sequence](guides/data_and_analysis.md#running-the-current-analysis-pipeline)
 - [Four-model comparison report](guides/reporting.md#four-model-comparison-report-e04b)
+- [Candidate A final publication candidate: reproduction, artifact index and LaTeX review](guides/adaptation_reporting.md#candidate-a-final-publication-candidate-stage-3)
 
 ## Plans
 
@@ -54,6 +56,7 @@ Tracked written analyses and validation records:
 - [FT-Transformer feasibility evidence](results/ft_transformer_stage3_results.md)
 - [TabICL predictive results](results/tabicl_predictive_results.md)
 - [TabICL feasibility evidence](results/tabicl_stage3_results.md)
+- [Candidate A adaptation results and final figure/table review](results/x03_candidate_a_results.md)
 
 These documents are maintained research narratives. Project scripts do not generate
 them. The repository-root `results/` directory holds generated predictions,

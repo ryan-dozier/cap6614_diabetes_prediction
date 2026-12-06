@@ -472,6 +472,108 @@ were present in the supplied deployment status; this flag alone does not
 demonstrate a source-code modification. Retain the recorded file fingerprints
 and job Git-status evidence when documenting the execution revision.
 
+### Stage 1 main ROC-AUC figures (2026-12-06)
+
+The two main figures were implemented and generated from the existing completed
+report using [the figure command](../guides/adaptation_reporting.md#candidate-a-main-roc-auc-figures-stage-1).
+The reviewed local export is `results/adaptation/x01_v1/figures/main_roc_auc_v2/`:
+`roc_auc_by_real_label_budget` and `roc_auc_incremental_synthetic_utility`, each
+as vector PDF and 300-DPI PNG, with `captions.md`, `figure_manifest.json` and
+completed `figure_status.json`. The initial `main_roc_auc_v1/` export is retained;
+v2 only simplifies crowded effect-axis tick labels.
+
+Figure validation checked the complete saved grid/table schemas and independently
+reconciled all 36 plotted absolute means and 24 primary ROC-AUC effects against
+the unique per-run records (absolute tolerance 1e-12, relative tolerance zero).
+All ten source-report files retained their original SHA-256 hashes. No predictions,
+trained models or bootstrap replicates were recomputed or newly validated.
+Twelve artificial-fixture figure tests and ten existing adaptation-reporting tests
+passed. AI-assisted visual inspection checked both PNGs for labels, shared
+scales, legend placement, interval visibility and clipping; the corrected tick
+labels are readable. Both PDFs are nonempty and share their generating figure
+objects with the PNGs. Stage 1 was reviewed and accepted on 2026-12-06.
+
+### Stage 2 supplementary figures and exportable tables (2026-12-06)
+
+The [complete figure/table command](../guides/adaptation_reporting.md#candidate-a-supplementary-figures-and-paper-tables-stage-2)
+generated `results/adaptation/x01_v1/figures/main_and_supplementary_v1/`.
+It contains 12 PDF/PNG figure pairs: the accepted two main ROC-AUC views,
+six primary supplementary views for average precision/Brier/log loss, and four
+mixed-versus-synthetic-only pipeline-contrast views. It also contains the
+192-row full-precision `results_table.csv`, eight separately includable
+metric/contrast LaTeX fragments, captions, manifest and completed status
+(36 files total).
+
+The shared loader validates all four metrics/both contrasts and reconciles
+condition means, sample between-seed SDs (`ddof=1`), and signed paired mean/SD
+against the saved per-run records. All 144 absolute means and 192 summary rows
+pass the `1e-12` absolute, zero-relative tolerance checks. Saved bootstrap
+intervals are validated for finite ordered endpoints and reused, not recomputed.
+No numerical reconciliation failure occurred. Twenty artificial-fixture
+figure/table tests and ten existing adaptation-reporting tests passed.
+
+All source-report and previous Stage 1 files retain their SHA-256 hashes.
+The two main ROC-AUC PNGs in this package are byte-identical to the accepted
+Stage 1 PNGs. AI-assisted inspection of every PNG found readable labels,
+consistent ordering/colors, appropriate shared metric-specific scales and
+visible intervals, without clipping or overlap. The LaTeX fragments were
+inspected, but compilation was not checked because no toolchain was available.
+The user subsequently accepted Stages 1 and 2 and independently confirmed all
+20 figure/table tests passed. No presentation correction was identified.
+That acceptance does not establish LaTeX compilation or final manuscript-width
+approval; those checks remain pending.
+
+### Stage 3 final packaging and review
+
+The [final candidate command and review instructions](../guides/adaptation_reporting.md#candidate-a-final-publication-candidate-stage-3)
+generated a fresh `results/adaptation/x01_v1/figures/publication_candidate_v2/`
+without overwriting any accepted output. The package contains 37 nonempty files:
+12 vector PDFs and 12 300-DPI PNGs, the full-precision 192-row CSV, eight LaTeX
+fragments, individually understandable captions, an artifact index, manifest
+and completed status.
+
+The full-package manifest schema is `candidate_a_figures_tables_v3`.
+Explicit primary ROC-AUC/real-only fields are distinct from the full four-metric,
+two-contrast package scope. Metric-specific improvement directions, per-figure
+specifications and saved plotted values/endpoints are retained. The default
+two-figure command preserves its unambiguous legacy aliases. The artifact index
+suggests optional main-text/appendix roles using descriptive names, not final
+manuscript numbers; the paper need not include all 12 figures.
+
+Twenty-two artificial-fixture figure/table tests and ten existing reporting
+regressions passed. Python syntax and whitespace checks passed. Independent
+verification reconciled all 192 table rows, five-seed means, sample SDs and
+signed paired effects with the saved report at absolute tolerance `1e-12`,
+relative zero; all 144 absolute means and 192 plotted effects/intervals agree.
+The 37-file inventory, input hashes, implementation hash and completion status
+agree. All 60 files in the ten-file report and three earlier export directories
+retain their baseline hashes. Every final PNG is byte-identical to Stage 2.
+No numerical reconciliation failure or research-artifact change occurred.
+
+No repository manuscript template or confirmed formatting rule was found.
+AI-assisted review inspected both main and all ten appendix candidates as
+1,008-pixel-wide, 144-DPI previews representing 7-inch full-width placement
+on US letter with 0.75-inch margins. This is a representative review choice,
+not a course requirement or compiled/printed proof. Labels, markers, long source
+names, legends, interval endpoints and zero lines were readable, with consistent
+ordering/colors/scales and no clipping or overlap. No layout changes were
+justified by an observed problem.
+
+All eight table fragments passed syntax/content/rounding review, but no LaTeX
+toolchain was available: they were **not compiled or visually validated in a
+LaTeX PDF**. The guide provides a copyable wrapper including `booktabs` and
+exact local/Overleaf instructions. Human approval of final captions/index,
+actual manuscript placement and table compilation/width remains pending.
+No implementation correction was identified before those checks.
+
+The saved report and generated exports are Git-ignored local files, not supplied
+by a fresh clone. Reproduction requires separately supplying the completed saved
+report; this stage does not start an artifact-publication workflow.
+
+These exports do not change the scientific conclusions, regenerate the report,
+newly validate predictions or bootstrap replicates, or constitute final paper
+integration. Synthetic-only comparisons retain their pipeline interpretation.
+
 ## 12. Remaining review
 
 - [x] Confirm all 220 runs and 48 comparisons completed.
@@ -482,7 +584,14 @@ and job Git-status evidence when documenting the execution revision.
 - [x] Review FT-Transformer diagnostics in detail.
 - [x] Review TabPFN diagnostics in detail.
 - [x] Review TabICL diagnostics in detail.
-- [ ] Prepare absolute-performance and paired-effect figures across budgets.
+- [x] Implement and generate Stage 1 absolute ROC-AUC and primary paired-effect figures.
+- [x] Obtain human review and acceptance of the Stage 1 main ROC-AUC figures and captions.
+- [x] Implement, validate and generate supplementary metrics, synthetic-only pipeline contrasts and exportable tables.
+- [x] Obtain human acceptance of the full Stage 2 figure/table package and independent fixture-test review.
+- [x] Implement and automatically validate Stage 3 manifest scope, final captions/index and fresh packaging.
+- [x] Perform AI-assisted full-width PNG readability review and eight-fragment LaTeX syntax/content review.
+- [ ] Compile all eight tables and approve actual manuscript-width/print readability.
+- [ ] Obtain final human approval of Stage 3 caption/index wording and manuscript placement.
 - [ ] Review the final interpretation with the complete paper and related work.
 - [ ] Reconcile project-level checklist status and execution/PR attribution.
 

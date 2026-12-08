@@ -18,7 +18,23 @@ Instructions for current workflows:
 - [TabPFN inference benchmarking](guides/tabpfn_benchmark.md)
 - [Comparison reporting](guides/reporting.md)
 - [NHANES adaptation reporting and Candidate A figure/table packages](guides/adaptation_reporting.md)
-- [Candidate A research launch planning and Newton jobs (X03A)](guides/x03_research_execution.md)
+- [Final Candidate A experiments: Newton execution, inventory, resume and retry](guides/x03_research_execution.md)
+
+## Final experiment workflow
+
+For the completed **220-run Candidate A study**, start with the
+[research execution guide](guides/x03_research_execution.md): prepare the approved
+inputs and checkpoints, generate and inspect model plans, submit Newton jobs,
+and verify the complete run inventory. Its opening pending-status notes record
+launcher development; see the [results review](results/x03_candidate_a_results.md)
+for completed execution evidence.
+
+After execution, use [adaptation reporting](guides/adaptation_reporting.md) for
+paired comparisons and bootstrap intervals, then its
+[publication figure/table instructions](guides/adaptation_reporting.md#candidate-a-final-publication-candidate-stage-3).
+Generated reports and model artifacts are ignored by Git and must be produced or
+obtained separately. Earlier predictive examples are separate from this final
+adaptation workflow.
 
 ## Workflow shortcuts
 
@@ -39,7 +55,7 @@ retain their original scope; use each document's current-status notes.
 - [Adaptation and mitigation review](plans/r05_adaptation_mitigation_review.md)
 - [R05 closeout and follow-up audit](plans/r05_closeout_audit.md)
 - [Research contribution and scope — approved (R06)](plans/r06_research_contribution.md)
-- [NHANES adaptation protocol — in progress (X01)](plans/x01_adaptation_protocol.md)
+- [NHANES adaptation protocol — approved and executed (X01)](plans/x01_adaptation_protocol.md)
 - [Evaluation and uncertainty protocol — planning complete (E05)](plans/e05_evaluation_protocol.md)
 - [X02 Stage 2E Newton pilot — completed](plans/x02_stage2e_newton_pilot.md)
 - [Related-work draft — reviewed](paper/related_work_draft.md)

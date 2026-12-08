@@ -1,0 +1,342 @@
+% CVPR-format Final Project Report — CAP 6614 (Fall 2026)
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+\usepackage[pagenumbers]{cvpr}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{enumitem}
+
+\definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
+\usepackage[breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
+
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{6pt plus 2pt minus 2pt}
+
+\def\confName{CAP 6614}
+\def\confYear{2026}
+
+\title{Evaluating Synthetic-to-Real Tabular Augmentation for Diabetes Prediction\\Across Task-Trained and Foundation Models on NHANES 2015--2016}
+
+\author{
+Arthur Lookshin \qquad Ryan Dozier\\
+Department of Computer Science, University of Central Florida\\
+CAP 6614: Current Topics in Machine Learning (Fall 2026)
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Public synthetic health datasets are widely used for benchmarking and data augmentation, yet their downstream utility on real clinical cohorts remains uncertain under severe prevalence mismatch, measurement shift, and limited real-label budgets. We evaluate whether adding synthetic fitting or in-context examples from two public synthetic diabetes tables---an original statistically simulated dataset ($N{=}100{,}000$; 60.0\% positive) and Kaggle Playground Series S5E12 ($N{=}700{,}000$; 62.3\% positive)---improves binary prediction of reported diagnosed diabetes on a harmonized adult cohort from NHANES 2015--2016 ($N{=}4{,}306$; 15.7\% positive) beyond matched real-only supervision. We design a deterministic, nested-budget adaptation benchmark spanning four model families---two task-trained baselines (CatBoost, FT-Transformer) and two frozen tabular foundation models (TabPFN-3.5, TabICLv2)---across three real-label budgets ($B \in \{250, 500, 1000\}$) and five paired seeds (220 completed runs), evaluated on a fixed held-out NHANES test cohort ($n{=}646$) with paired 2,000-replicate stratified participant-bootstrap intervals. Across all 24 primary model--budget--source comparisons, mixing synthetic rows with real rows produces \textbf{0/24} positive mean effects in ROC-AUC and average precision, and \textbf{0/96} bootstrap intervals entirely above zero across four metrics. Degradation is strongest for task-trained models and TabICLv2, whereas TabPFN-3.5 exhibits the smallest penalties, narrowing to $-0.0005$ ROC-AUC (95\% CI $[-0.0089, +0.0091]$) under Playground S5E12 at $B{=}1{,}000$. Conversely, relative to synthetic-only anchors (ROC-AUC 0.751--0.783; Brier 0.285--0.320), mixed pipelines improve Brier score and log loss in \textbf{24/24} settings. In this benchmark, neither synthetic source improved mean ROC-AUC or average precision over matched real-only supervision, highlighting the necessity of matched real-only controls and probability-quality evaluation.
+\end{abstract}
+
+%-------------------------------------------------------------------------
+\section{Introduction}
+\label{sec:intro}
+
+Tabular clinical prediction tasks frequently operate under scarce labeled target data, motivating interest in public synthetic tabular datasets as low-cost augmentation or pretraining-adjacent context sources~\cite{HansenReimaginingSyntheticTabularData,manousakas2023usefulnesssynthetictabulardata}. However, synthetic health tables often differ substantially from real survey and clinical cohorts in outcome prevalence, feature marginals, measurement instruments, and label semantics. When practitioners evaluate synthetic augmentation without strict real-label budget accounting or matched real-only baselines, apparent gains over synthetic-only models can obscure whether synthetic rows actually add value beyond the real labels already collected.
+
+In this project, we formulate a controlled synthetic-to-real tabular adaptation benchmark for binary diabetes prediction. Given a harmonized vector of 16 demographic, anthropometric, lifestyle, and blood-pressure predictors (\texttt{strict\_common\_16}), each model predicts the probability of reported diagnosed diabetes (\texttt{diagnosed\_diabetes} $\in \{0, 1\}$) for adult participants in the 2015--2016 National Health and Nutrition Examination Survey (NHANES)~\cite{cdcNhanes2015_2016}. We test whether augmenting limited real NHANES training data with rows from two public synthetic diabetes sources---the Diabetes Health Indicators Dataset (``Original Synthetic'')~\cite{thallaDiabetesDataset,thallaSyntheticGenerationClarification} and Kaggle Playground Series S5E12 (``Playground S5E12'')~\cite{kaggleS5E12}---improves discrimination and probability quality over matched real-only baselines.
+
+This problem is practically important and technically challenging for three reasons. First, the source and target domains exhibit a substantial difference in outcome prevalence: both synthetic datasets have approximately 60--62\% positive prevalence, whereas the harmonized NHANES cohort has 15.7\% positive prevalence. Second, the synthetic sources are generated via statistical simulation or downstream generative synthesis rather than clinical sampling, creating potential differences in covariate distributions and feature--label relationships~\cite{bickel2009covariateshift,lipton2018detectingcorrectinglabelshift}. Third, modern tabular modeling spans fundamentally different inductive biases: gradient-boosted decision trees~\cite{ProkhorenkovaCatBoost,GrinsztajnWhyTreeBasedModels}, deep tabular transformers~\cite{gorishniy2021fttransformer}, and frozen in-context tabular foundation models~\cite{hollmann2025tabpfn,priorlabs2026tabpfn35,qu2026tabiclv2}, which react differently to mixed-domain fitting sets and validation supervision.
+
+Existing studies of synthetic tabular utility often evaluate synthetic data on synthetic-to-synthetic benchmarks, compare only against synthetic-only baselines, or omit proper scoring rules that expose probability miscalibration~\cite{HansenReimaginingSyntheticTabularData,gneiting2007properscoring,GuoConfidenceCalibration}. To address these limitations, we build an end-to-end, reproducible experimental pipeline and execute 220 runs on the UCF Newton cluster. Our principal contributions are:
+\begin{itemize}[leftmargin=1.2em,itemsep=2pt,topsep=3pt]
+    \item \textbf{Harmonized Provenance-Audited Benchmark:} We align two public synthetic diabetes datasets and NHANES 2015--2016 onto a verified 16-feature schema (\texttt{strict\_common\_16}) with deterministic participant splits, zero learned imputation, and explicit measurement-shift documentation.
+    \item \textbf{Budget-Matched Nested Adaptation Protocol:} We introduce a paired multi-seed evaluation protocol across budgets $B \in \{250, 500, 1000\}$ with strict 80/20 fitting-versus-validation label accounting, comparing mixed 2,000-row pipelines against both matched real-only controls and synthetic-only anchors.
+    \item \textbf{Cross-Paradigm Empirical Evaluation:} We benchmark CatBoost, FT-Transformer, TabPFN-3.5, and TabICLv2 across four metrics (ROC-AUC, average precision, Brier score, log loss) using paired 2,000-replicate stratified participant-bootstrap inference.
+    \item \textbf{Diagnostic Failure-Mode Analysis:} We characterize underperformance of unweighted synthetic augmentation relative to real-only supervision (0/24 positive mean ROC-AUC effects), contrast TabPFN-3.5's relative resilience against TabICLv2's consistent degradation, and examine a CatBoost probability-quality outlier associated with validation-AUC checkpoint selection.
+\end{itemize}
+
+%-------------------------------------------------------------------------
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Tabular Prediction and Foundation Models.}
+Gradient-boosted decision trees (GBDTs) such as CatBoost~\cite{ProkhorenkovaCatBoost} remain strong defaults on medium-sized tabular benchmarks due to robustness to uninformative features and irregular target functions~\cite{GrinsztajnWhyTreeBasedModels}. Deep tabular architectures like FT-Transformer~\cite{gorishniy2021fttransformer} tokenize numerical and categorical features for self-attention, narrowing the gap with GBDTs under careful regularization. More recently, tabular foundation models perform in-context learning (ICL) directly from a labeled support table without task-specific gradient updates: TabPFN~\cite{hollmann2025tabpfn} and its successor TabPFN-3.5~\cite{priorlabs2026tabpfn35,priorlabs2026tabpfn35modelcard} pretrain transformers on synthetic structural causal priors, while TabICL~\cite{qu2025tabicltabularfoundationmodel} and TabICLv2~\cite{qu2026tabiclv2} scale tabular ICL to larger datasets via column-then-row attention. Our study compares all four model families under identical real-label budgets and synthetic-to-real domain shift.
+
+\paragraph{Synthetic Tabular Data and Downstream Utility.}
+Recent work has examined both synthetic data generation and its real-world downstream value. Generator architectures span masked autoencoder GANs such as TAEGAN~\cite{liTAEGAN} and reinforcement-learning-aligned synthesis such as ReTabSyn~\cite{lin2026retabsynrealistictabulardata}. Data-centric benchmarks~\cite{HansenReimaginingSyntheticTabularData} and theoretical/empirical audits~\cite{manousakas2023usefulnesssynthetictabulardata} emphasize that fidelity metrics alone do not guarantee downstream predictive utility, especially under imbalanced classes or domain shift. Unlike generator-focused studies that synthesize data from the target distribution itself, we evaluate the practical scenario of leveraging widely distributed \emph{external} public synthetic datasets~\cite{thallaDiabetesDataset,kaggleS5E12} to augment scarce real clinical survey records~\cite{cdcNhanes2015_2016}.
+
+\paragraph{Adaptation of Tabular Foundation Models.}
+Adapting tabular foundation models to target tasks has been studied via parameter fine-tuning~\cite{rubachev2025finetuning} and localized $k$-NN context retrieval for TabICLv2~\cite{guta2026localizedtabiclv2scalingtabular}. In contrast, we evaluate frozen in-context inference under mixed real-plus-synthetic context construction, holding mixed contexts at 2,000 rows and comparing them against real-only contexts containing the same real examples. Context size is fixed across mixed conditions, not between mixed and real-only conditions.
+
+\paragraph{Distribution Shift and Probabilistic Evaluation.}
+Cross-domain transfer can suffer from covariate shift~\cite{SugiyamaCovariateShiftAdaptation,bickel2009covariateshift}, label/prior shift~\cite{lipton2018detectingcorrectinglabelshift}, and broader dataset shift that requires explicit detection~\cite{rabanser2019failingloudly}. Evaluating only rank discrimination via ROC-AUC can mask severe probability miscalibration~\cite{GuoConfidenceCalibration} or precision-recall degradation under class imbalance~\cite{DavisPrecisionRecall}; accordingly, we pair ROC-AUC with average precision~\cite{scikitLearnAveragePrecision,pedregosa2011scikitlearn} and strictly proper scoring rules (Brier score and log loss)~\cite{gneiting2007properscoring}. Because paired model comparisons on a shared test cohort exhibit strong correlation~\cite{DeLongROCAOC} and multi-seed variance must be reported transparently~\cite{bouthillier2021variance}, we use paired within-seed contrasts and stratified participant-bootstrap percentile intervals~\cite{efron1979bootstrap}. Finally, interpretability work on feature-removal controls~\cite{HookerBenchmarkInterpretability} informs our methodological boundary separating Candidate~A (synthetic augmentation) from deferred domain-informed feature ablation.
+
+%-------------------------------------------------------------------------
+\section{Method}
+\label{sec:method}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/framework_overview.pdf}
+    \vspace{-4pt}
+    \caption{\textbf{End-to-end Candidate~A experimental pipeline.} Two public synthetic diabetes domains and NHANES 2015--2016 are harmonized onto \texttt{strict\_common\_16} with fixed participant splits. For five paired root seeds and three real-label budgets $B \in \{250, 500, 1000\}$, a deterministic nested sampling manifest constructs real-only, mixed (2,000 rows), and synthetic-only (2,000 rows) fitting sets. Task-trained real-only and mixed models use reserved NHANES validation rows ($v$) for checkpoint selection; synthetic-only task-trained anchors use complete same-source validation partitions. Frozen foundation models perform in-context inference on fitting rows alone. All 220 runs are scored on the fixed NHANES test cohort ($n{=}646$) with paired 2,000-replicate stratified participant-bootstrap inference.}
+    \label{fig:framework}
+    \vspace{-4pt}
+\end{figure*}
+
+Figure~\ref{fig:framework} illustrates our complete Candidate~A pipeline. We distinguish clearly between existing open-source components---CatBoost~\cite{ProkhorenkovaCatBoost}, \texttt{rtdl\_revisiting\_models} FT-Transformer~\cite{gorishniy2021fttransformer}, TabPFN-3.5~\cite{priorlabs2026tabpfn35}, TabICLv2~\cite{qu2026tabiclv2}, and \texttt{scikit-learn} metrics~\cite{pedregosa2011scikitlearn}---and our team's original contributions: (i) multi-source schema harmonization and provenance auditing, (ii) the deterministic nested-budget sampling manifest enforcing strict real-label accounting across paradigms, (iii) the unified 220-run Newton execution harness with verification manifests, and (iv) the paired stratified participant-bootstrap evaluation and diagnostic framework.
+
+\subsection{Problem Formulation and Supervision Regimes}
+Let $\mathcal{X} \subset \mathbb{R}^{13} \times \mathcal{C}_1 \times \mathcal{C}_2 \times \mathcal{C}_3$ denote the harmonized 16-feature space (\texttt{strict\_common\_16}) and $Y \in \{0, 1\}$ denote binary diagnosed diabetes status. We have two synthetic source pools $\mathcal{D}_{\text{orig}}$ (Original Synthetic) and $\mathcal{D}_{\text{play}}$ (Playground S5E12), and a target NHANES 2015--2016 dataset partitioned at the participant level into fixed train ($\mathcal{D}_{\text{tr}}$, $n{=}3{,}014$), validation ($\mathcal{D}_{\text{val}}$, $n{=}646$), and test ($\mathcal{D}_{\text{te}}$, $n{=}646$) splits.
+
+For each available real-label budget $B \in \{250, 500, 1000\}$ and paired root seed $r \in \{42, 43, 44, 45, 46\}$, we enforce an exact 80/20 allocation into a fitting/context subset of size $b = 0.8 B \in \{200, 400, 800\}$ drawn from $\mathcal{D}_{\text{tr}}$ and a reserved validation subset of size $v = 0.2 B \in \{50, 100, 200\}$ drawn from $\mathcal{D}_{\text{val}}$. Within each seed $r$, subsets are \emph{nested} and class-stratified: $\mathcal{R}^{(r)}_{200} \subset \mathcal{R}^{(r)}_{400} \subset \mathcal{R}^{(r)}_{800}$ and $\mathcal{V}^{(r)}_{50} \subset \mathcal{V}^{(r)}_{100} \subset \mathcal{V}^{(r)}_{200}$, preserving subset membership across budget levels. We evaluate three regimes:
+\begin{enumerate}[leftmargin=1.2em,itemsep=1pt,topsep=2pt]
+    \item \textbf{Real-Only Control ($B > 0$):} Fitting/context set $\mathcal{R}^{(r)}_b$ ($b$ real rows); reserved validation $\mathcal{V}^{(r)}_v$ used only by task-trained models.
+    \item \textbf{Mixed Regime ($B > 0$, source $s \in \{\text{orig}, \text{play}\}$):} Fitting/context set $\mathcal{R}^{(r)}_b \cup \mathcal{S}^{(r)}_{s, 2000-b}$, combining $b$ real rows with $S = 2000 - b \in \{1800, 1600, 1200\}$ class-stratified synthetic training rows from source $s$ for a fixed total of $N_{\text{mix}} = 2{,}000$ rows. Validation remains $\mathcal{V}^{(r)}_v$ for task-trained models.
+    \item \textbf{Synthetic-Only Anchor ($B = 0$, source $s$):} Fitting/context set $\mathcal{S}^{(r)}_{s, 2000}$ (2,000 synthetic training rows). Task-trained models select checkpoints on the complete same-source validation partition (15,000 rows for Original Synthetic; 105,000 for Playground S5E12), keeping real target labels strictly at zero.
+\end{enumerate}
+
+This factorial grid yields 60 real-only runs ($4 \text{ models} \times 3 \text{ budgets} \times 5 \text{ seeds}$), 120 mixed runs ($4 \times 3 \times 2 \text{ sources} \times 5$), and 40 synthetic-only runs ($4 \times 2 \times 5$), totaling \textbf{220 unique runs}.
+
+\subsection{Model Architectures, Objectives, and Inference}
+All models consume identical split indices and raw harmonized features (no target test-set statistics are ever used during preprocessing or selection):
+\begin{itemize}[leftmargin=1.2em,itemsep=2pt,topsep=3pt]
+    \item \textbf{CatBoost}~\cite{ProkhorenkovaCatBoost}: Ordered gradient-boosted decision trees with native categorical handling (\texttt{ethnicity}, \texttt{gender}, \texttt{smoking\_status}), \texttt{iterations=1000}, \texttt{depth=7}, \texttt{learning\_rate=0.05}, binary \texttt{Logloss} training objective, and \texttt{eval\_metric=AUC} with \texttt{early\_stopping\_rounds=100} (\texttt{use\_best\_model=True}) on the regime validation set.
+    \item \textbf{FT-Transformer}~\cite{gorishniy2021fttransformer}: Implemented via \texttt{rtdl\_revisiting\_models} (v0.0.2) with \texttt{n\_blocks=3}, \texttt{d\_block=192}, \texttt{attention\_n\_heads=8}, ReGLU activations, dropout 0.2/0.1/0.0 (attention/FFN/residual), and fit-split \texttt{StandardScaler} on numeric features. Trained in \texttt{float32} with binary cross-entropy loss, AdamW (\texttt{lr=1e-4}, \texttt{weight\_decay=1e-5}), batch size 256, maximum 200 epochs, and validation ROC-AUC checkpoint selection (patience 20, \texttt{min\_delta=0.001}).
+    \item \textbf{TabPFN-3.5}~\cite{hollmann2025tabpfn,priorlabs2026tabpfn35,priorlabs2026tabpfn35modelcard}: Frozen pretrained prior-data fitted transformer (\texttt{Prior-Labs/tabpfn\_3\_5}) run in \texttt{float32} with \texttt{n\_estimators=4}, \texttt{fit\_mode=fit\_preprocessors}, batch size 1024, and \texttt{memory\_saving\_mode=True}. No gradient updates or validation selection are performed; reserved validation rows $\mathcal{V}^{(r)}_v$ remain unused to preserve equal total available real-label accounting across model families.
+    \item \textbf{TabICLv2}~\cite{qu2025tabicltabularfoundationmodel,qu2026tabiclv2}: Frozen pretrained tabular in-context transformer (\texttt{tabicl-classifier-v2-20260212.ckpt}) run in \texttt{float32} with \texttt{n\_estimators=8}, \texttt{norm\_methods=['none']}, \texttt{use\_amp=False}, \texttt{kv\_cache=False}, \texttt{offload\_mode='cpu'}, and batch size 128. As with TabPFN-3.5, inference conditions solely on fitting rows without using $\mathcal{V}^{(r)}_v$.
+\end{itemize}
+
+\subsection{Paired Evaluation and Uncertainty Estimation}
+Every run outputs predicted probabilities $\hat{p}_i \in [0, 1]$ on the fixed NHANES test cohort $\mathcal{D}_{\text{te}}$ ($n{=}646$: 101 positives, 545 negatives). We compute four metrics:
+\begin{itemize}[leftmargin=1.2em,itemsep=1pt,topsep=2pt]
+    \item \textbf{ROC-AUC (primary):} Threshold-free ranking discrimination.
+    \item \textbf{Average Precision (AP):} Step-function precision-recall summary (\texttt{average\_precision\_score})~\cite{scikitLearnAveragePrecision}, sensitive to minority-class precision~\cite{DavisPrecisionRecall}.
+    \item \textbf{Brier Score \& Log Loss:} Strictly proper scoring rules~\cite{gneiting2007properscoring} measuring overall probability quality rather than calibration alone.
+\end{itemize}
+
+For each model, budget, and synthetic source, we define the primary \emph{incremental synthetic utility} on metric $M$ as the mean paired within-seed improvement of Mixed over matched Real-Only across $R{=}5$ seeds:
+\begin{equation}
+\Delta_M = \frac{1}{R} \sum_{r=1}^{R} s_M \left( M(\text{Mixed}, r) - M(\text{RealOnly}, r) \right),
+\end{equation}
+where $s_M = +1$ for higher-is-better metrics (ROC-AUC, AP) and $s_M = -1$ for lower-is-better metrics (Brier score, log loss), so positive $\Delta_M$ always indicates improvement. The supporting contrast replaces $\text{RealOnly}$ with the matched $\text{SyntheticOnly}$ pipeline anchor.
+
+To quantify finite-test-sample uncertainty conditional on the five fitted seed pairs, we apply a stratified participant bootstrap~\cite{efron1979bootstrap} with 2,000 replicates (fixed seed \texttt{20261112}), resampling 545 negatives and 101 positives with replacement on each replicate and using the same sampled participant indices across paired conditions and seeds. Each replicate averages five within-seed metric differences; pointwise 95\% percentile intervals use linear interpolation. Intervals are unadjusted for multiplicity across the 24 cells and reflect test-participant sampling variability given the fitted runs rather than full training-set re-sampling uncertainty.
+
+%-------------------------------------------------------------------------
+\section{Datasets and Experimental Setup}
+\label{sec:datasets}
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Dataset and split summary on \texttt{strict\_common\_16}.} Both synthetic sources exhibit ${\sim}4\times$ higher positive prevalence than the real NHANES 2015--2016 adult cohort. Splits are fixed 70/15/15 class-stratified partitions.}
+\label{tab:datasets}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Dataset & Total $N$ & Pos. (\%) & Train / Val / Test & License / Terms \\
+\midrule
+Original Syn.~\cite{thallaDiabetesDataset} & 100,000 & 60.00\% & 70k / 15k / 15k & CC0 (Kaggle) \\
+Playground S5E12~\cite{kaggleS5E12} & 700,000 & 62.33\% & 490k / 105k / 105k & CC BY 4.0 \\
+NHANES 15--16~\cite{cdcNhanes2015_2016} & 4,306 & 15.70\% & 3,014 / 646 / 646 & NCHS DUA \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Datasets and Provenance.}
+Table~\ref{tab:datasets} summarizes the three datasets:
+\begin{itemize}[leftmargin=1.2em,itemsep=1pt,topsep=2pt]
+    \item \textbf{Original Synthetic}~\cite{thallaDiabetesDataset}: 100,000 records (59,998 positives; 60.00\%) created via research-informed statistical simulation without real patient records~\cite{thallaSyntheticGenerationClarification} (SHA-256 \texttt{72ced87c...}).
+    \item \textbf{Playground S5E12}~\cite{kaggleS5E12}: 700,000 labeled training records (436,307 positives; 62.33\%) generated for Kaggle Playground Series S5E12 using a deep-learning model trained on the Original Synthetic dataset, according to the competition description (SHA-256 \texttt{19913186...}).
+    \item \textbf{NHANES 2015--2016}~\cite{cdcNhanes2015_2016}: Public-use CDC/NCHS survey data. From 5,719 examined adults aged $\ge 20$ years, restricting to complete cases on \texttt{strict\_common\_16} with definitive \texttt{DIQ010} responses yields $N{=}4{,}306$ participants (676 positives; 15.70\%), partitioned via fixed stratified 70/15/15 splits (seeds 42/43) into Train ($3{,}014$; 473 pos), Val ($646$; 102 pos), and Test ($646$; 101 pos, 545 neg, 15.63\%).
+\end{itemize}
+
+\paragraph{Feature Harmonization and Measurement Shift.}
+The canonical \texttt{strict\_common\_16} schema retains 13 numeric predictors (age, weekly alcohol consumption, BMI, total and HDL cholesterol, systolic and diastolic blood pressure, heart rate, weekly physical activity minutes, daily sleep hours, and numeric indicators of cardiovascular history, family history of diabetes, and hypertension history) and 3 categorical predictors (\texttt{ethnicity}, \texttt{gender}, \texttt{smoking\_status}). All identifiers (\texttt{SEQN}, \texttt{id}) and survey design variables (\texttt{WTMEC2YR}, \texttt{SDMVPSU}, \texttt{SDMVSTRA}) are excluded from model inputs, and zero learned imputation is applied. Broader sensitivity schemas (\texttt{common\_20}, $N{=}3{,}908$; fasting-subsample \texttt{common\_22}, $N{=}1{,}717$) are reserved outside the canonical protocol to avoid severe sample attrition.
+
+Several documented measurement discrepancies remain between synthetic sources and NHANES: NHANES \texttt{DIQ010} records self-reported physician-diagnosed diabetes (excluding borderline/refused/don't-know), whereas synthetic targets reflect simulated labels; NHANES top-codes age at 80 years and daily drinks (\texttt{ALQ130}) at 15, records weekday sleep hours, and defines smoking history via a 100-cigarette lifetime threshold; synthetic race/ethnicity categories are collapsed to align with NHANES \texttt{RIDRETH3}.
+
+\paragraph{Baselines, Compute, and Leakage Controls.}
+Matched real-only baselines isolate whether synthetic data improves upon the real labels already available, while synthetic-only anchors quantify zero-target-label transfer and its probability quality. The Candidate~A runs did not use NHANES test outcomes for learned preprocessing, checkpoint selection, or early stopping. The same test cohort had been evaluated during earlier exploratory baseline work. The Candidate~A protocol was frozen before these 220 runs, but this is not evaluation on a previously unseen external cohort. All 220 runs executed on UCF's Newton Slurm cluster with locked Python/package environments: CatBoost ran on 4 CPU cores / 64\,GB RAM (wall time 00:06:24); FT-Transformer, TabPFN-3.5, and TabICLv2 each ran on 4 CPU cores / 64\,GB RAM / 1 NVIDIA H100 GPU (wall times 00:16:10, 00:13:54, and 00:11:22, respectively; summed elapsed execution-job time 00:47:50, including job overhead). Paired bootstrap reporting completed in 00:35:12 (Slurm job \texttt{1255599}).
+
+%-------------------------------------------------------------------------
+\section{Results and Analysis}
+\label{sec:results}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.68\textwidth]{figures/roc_auc_by_real_label_budget.pdf}
+    \vspace{-5pt}
+    \caption{\textbf{Held-out NHANES test ROC-AUC across real-label budgets ($n{=}646$, 5 paired seeds).} Each panel shows one model family comparing Real-Only (charcoal circles), Mixed Original Synthetic (blue squares), and Mixed Playground S5E12 (orange triangles) across $B \in \{250, 500, 1000\}$. Faint markers show individual seed runs and lines connect 5-seed means. Real-only matches or exceeds both mixed regimes in every cell.}
+    \label{fig:roc_curves}
+    \vspace{-4pt}
+\end{figure*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.68\textwidth]{figures/roc_auc_incremental_synthetic_utility.pdf}
+    \vspace{-5pt}
+    \caption{\textbf{Primary incremental synthetic utility in ROC-AUC (Mixed minus Real-Only).} Points show mean paired within-seed ROC-AUC differences across 5 seeds; horizontal bars show pointwise 95\% stratified participant-bootstrap percentile intervals (2,000 replicates). Across all 24 settings, 0/24 point estimates are positive and 21/24 intervals lie entirely below zero; only TabPFN-3.5 at $B \in \{250, 1000\}$ (Playground) and $B{=}1{,}000$ (Original) crosses zero.}
+    \label{fig:roc_delta}
+    \vspace{-4pt}
+\end{figure*}
+
+\subsection{Primary Finding: Mixed vs. Matched Real-Only}
+Figures~\ref{fig:roc_curves} and~\ref{fig:roc_delta}, together with Table~\ref{tab:roc_primary}, present our primary mixed-versus-real-only ROC-AUC results across all 24 model--budget--source cells. Adding synthetic rows never produces a positive mean discrimination gain:
+\begin{itemize}[leftmargin=1.2em,itemsep=1pt,topsep=2pt]
+    \item \textbf{ROC-AUC:} \textbf{0/24} positive mean effects; 21/24 bootstrap intervals lie entirely below zero and 3/24 cross zero (all in TabPFN-3.5). Across 120 paired seed comparisons, ROC-AUC decreases in 115/120 pairs.
+    \item \textbf{Average Precision:} \textbf{0/24} positive mean effects; 21/24 intervals lie below zero and 3/24 cross zero (116/120 seed pairs worsen).
+    \item \textbf{Brier Score \& Log Loss:} \textbf{1/24} positive mean effect each (both solely in CatBoost under Playground S5E12 at $B{=}1{,}000$, where both intervals cross zero); 18/24 intervals lie entirely below zero and 6/24 cross zero (109/120 and 110/120 seed pairs worsen). Figure~\ref{fig:brier_delta} visualizes the paired Brier score degradation across all 24 cells.
+\end{itemize}
+Across all $24 \times 4 = 96$ primary metric--cell contrasts, \textbf{0/96} bootstrap intervals lie entirely above zero. Importantly, intervals that cross zero (such as TabPFN-3.5 at $B{=}1{,}000$) do not establish equivalence or absence of an effect.
+
+\begin{table*}[t]
+\centering
+\caption{\textbf{Primary mixed versus matched real-only ROC-AUC results on NHANES test ($n{=}646$, 5 seeds).} SD denotes sample between-seed variability, not a confidence interval. $\Delta$ denotes mean paired within-seed improvement (Mixed minus Real-Only); 95\% CIs are pointwise stratified participant-bootstrap percentile intervals (2,000 replicates).}
+\label{tab:roc_primary}
+\scriptsize
+\renewcommand{\arraystretch}{0.86}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+Model & Source & Budget $B$ & Mixed Mean $\pm$ SD & Real-Only Mean $\pm$ SD & Mean $\Delta$ & 95\% Bootstrap CI \\
+\midrule
+CatBoost & Original Synthetic & 250 & $0.7029 \pm 0.0350$ & $0.8084 \pm 0.0202$ & $-0.1055$ & $[-0.1504, -0.0562]$ \\
+CatBoost & Original Synthetic & 500 & $0.7350 \pm 0.0302$ & $0.8433 \pm 0.0180$ & $-0.1083$ & $[-0.1425, -0.0743]$ \\
+CatBoost & Original Synthetic & 1000 & $0.7733 \pm 0.0226$ & $0.8470 \pm 0.0129$ & $-0.0738$ & $[-0.1031, -0.0436]$ \\
+CatBoost & Playground S5E12 & 250 & $0.7348 \pm 0.0235$ & $0.8084 \pm 0.0202$ & $-0.0736$ & $[-0.1102, -0.0341]$ \\
+CatBoost & Playground S5E12 & 500 & $0.7757 \pm 0.0256$ & $0.8433 \pm 0.0180$ & $-0.0676$ & $[-0.0960, -0.0379]$ \\
+CatBoost & Playground S5E12 & 1000 & $0.8074 \pm 0.0125$ & $0.8470 \pm 0.0129$ & $-0.0396$ & $[-0.0658, -0.0136]$ \\
+\midrule
+FT-Transformer & Original Synthetic & 250 & $0.7555 \pm 0.0679$ & $0.8136 \pm 0.0249$ & $-0.0581$ & $[-0.0956, -0.0208]$ \\
+FT-Transformer & Original Synthetic & 500 & $0.7569 \pm 0.0442$ & $0.8479 \pm 0.0101$ & $-0.0910$ & $[-0.1216, -0.0594]$ \\
+FT-Transformer & Original Synthetic & 1000 & $0.7774 \pm 0.0185$ & $0.8564 \pm 0.0137$ & $-0.0789$ & $[-0.1047, -0.0533]$ \\
+FT-Transformer & Playground S5E12 & 250 & $0.7580 \pm 0.0311$ & $0.8136 \pm 0.0249$ & $-0.0556$ & $[-0.0917, -0.0180]$ \\
+FT-Transformer & Playground S5E12 & 500 & $0.7893 \pm 0.0330$ & $0.8479 \pm 0.0101$ & $-0.0586$ & $[-0.0776, -0.0384]$ \\
+FT-Transformer & Playground S5E12 & 1000 & $0.8205 \pm 0.0119$ & $0.8564 \pm 0.0137$ & $-0.0358$ & $[-0.0521, -0.0193]$ \\
+\midrule
+TabPFN-3.5 & Original Synthetic & 250 & $0.7702 \pm 0.0116$ & $0.8323 \pm 0.0152$ & $-0.0621$ & $[-0.0860, -0.0371]$ \\
+TabPFN-3.5 & Original Synthetic & 500 & $0.8206 \pm 0.0107$ & $0.8509 \pm 0.0184$ & $-0.0303$ & $[-0.0438, -0.0168]$ \\
+TabPFN-3.5 & Original Synthetic & 1000 & $0.8493 \pm 0.0071$ & $0.8569 \pm 0.0140$ & $-0.0076$ & $[-0.0169, 0.0018]$ \\
+TabPFN-3.5 & Playground S5E12 & 250 & $0.8193 \pm 0.0097$ & $0.8323 \pm 0.0152$ & $-0.0130$ & $[-0.0287, 0.0038]$ \\
+TabPFN-3.5 & Playground S5E12 & 500 & $0.8389 \pm 0.0106$ & $0.8509 \pm 0.0184$ & $-0.0121$ & $[-0.0241, -0.0003]$ \\
+TabPFN-3.5 & Playground S5E12 & 1000 & $0.8563 \pm 0.0093$ & $0.8569 \pm 0.0140$ & $-0.0005$ & $[-0.0089, 0.0091]$ \\
+\midrule
+TabICLv2 & Original Synthetic & 250 & $0.7229 \pm 0.0256$ & $0.8330 \pm 0.0168$ & $-0.1101$ & $[-0.1458, -0.0738]$ \\
+TabICLv2 & Original Synthetic & 500 & $0.7586 \pm 0.0203$ & $0.8543 \pm 0.0180$ & $-0.0956$ & $[-0.1229, -0.0677]$ \\
+TabICLv2 & Original Synthetic & 1000 & $0.8050 \pm 0.0089$ & $0.8608 \pm 0.0131$ & $-0.0558$ & $[-0.0763, -0.0348]$ \\
+TabICLv2 & Playground S5E12 & 250 & $0.8056 \pm 0.0081$ & $0.8330 \pm 0.0168$ & $-0.0274$ & $[-0.0476, -0.0057]$ \\
+TabICLv2 & Playground S5E12 & 500 & $0.8237 \pm 0.0093$ & $0.8543 \pm 0.0180$ & $-0.0306$ & $[-0.0475, -0.0130]$ \\
+TabICLv2 & Playground S5E12 & 1000 & $0.8438 \pm 0.0081$ & $0.8608 \pm 0.0131$ & $-0.0170$ & $[-0.0297, -0.0035]$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Multi-Metric Summary and Supporting Contrast}
+Table~\ref{tab:multimetric} summarizes all four metrics at the highest real-label budget ($B{=}1{,}000$) alongside synthetic-only ($B{=}0$) anchors. Synthetic-only transfer achieves moderate ranking discrimination (ROC-AUC 0.7507--0.7832; AP 0.3372--0.3923) but has poor probability scores (Brier 0.2851--0.3200; log loss 0.8056--0.8843), alongside a 60--62\% synthetic base rate versus NHANES's 15.6\% test prevalence. This experiment does not isolate prevalence mismatch from other domain differences.
+
+In the supporting contrast (Mixed versus Synthetic-Only pipeline anchors across all 24 settings), adding real NHANES data improves Brier score and log loss in \textbf{24/24} settings with all 24 bootstrap intervals strictly above zero. For discrimination, mixed pipelines beat synthetic-only anchors in 16/24 cells for ROC-AUC (10 intervals $>0$, 3 $<0$, 11 crossing zero) and 14/24 cells for AP (7 $>0$, 2 $<0$, 15 crossing zero). Crucially, for task-trained models this supporting contrast compares full pipelines---both adding real fitting rows and switching validation from synthetic to NHANES---so it does not isolate fitting-row addition alone.
+
+\begin{table*}[t]
+\centering
+\caption{\textbf{Multi-metric performance at $B{=}1{,}000$ versus synthetic-only ($B{=}0$) anchors (5-seed means on NHANES test, $n{=}646$).} Higher is better for ROC-AUC and AP; lower is better for Brier score and Log loss. Synthetic-only anchors have poor probability scores (Brier ${\sim}0.30$, Log loss ${\sim}0.85$). Real-only has higher mean ROC-AUC and AP than both mixed conditions; CatBoost has small mixed-condition gains in Brier score and log loss.}
+\label{tab:multimetric}
+\scriptsize
+\renewcommand{\arraystretch}{0.86}
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+Metric & Model & Real-Only ($B{=}1000$) & Mixed Orig ($B{=}1000$) & Mixed Play ($B{=}1000$) & Syn-Only Orig ($B{=}0$) & Syn-Only Play ($B{=}0$) \\
+\midrule
+\multirow{4}{*}{ROC-AUC $\uparrow$}
+ & CatBoost & 0.8470 & 0.7733 & 0.8074 & 0.7652 & 0.7647 \\
+ & FT-Transformer & 0.8564 & 0.7774 & 0.8205 & 0.7828 & 0.7507 \\
+ & TabPFN-3.5 & 0.8569 & 0.8493 & 0.8563 & 0.7685 & 0.7593 \\
+ & TabICLv2 & 0.8608 & 0.8050 & 0.8438 & 0.7832 & 0.7601 \\
+\midrule
+\multirow{4}{*}{AP $\uparrow$}
+ & CatBoost & 0.4894 & 0.3741 & 0.4194 & 0.3555 & 0.3431 \\
+ & FT-Transformer & 0.5021 & 0.3464 & 0.4113 & 0.3923 & 0.3496 \\
+ & TabPFN-3.5 & 0.5209 & 0.4983 & 0.5089 & 0.3691 & 0.3393 \\
+ & TabICLv2 & 0.5204 & 0.3980 & 0.4627 & 0.3795 & 0.3372 \\
+\midrule
+\multirow{4}{*}{Brier $\downarrow$}
+ & CatBoost & 0.1127 & 0.1218 & 0.1111 & 0.3147 & 0.3200 \\
+ & FT-Transformer & 0.1053 & 0.1369 & 0.1204 & 0.2957 & 0.2851 \\
+ & TabPFN-3.5 & 0.0987 & 0.1012 & 0.0996 & 0.2954 & 0.2919 \\
+ & TabICLv2 & 0.0992 & 0.1116 & 0.1038 & 0.3187 & 0.3159 \\
+\midrule
+\multirow{4}{*}{Log Loss $\downarrow$}
+ & CatBoost & 0.3587 & 0.3851 & 0.3547 & 0.8348 & 0.8634 \\
+ & FT-Transformer & 0.3344 & 0.4192 & 0.3770 & 0.8129 & 0.8164 \\
+ & TabPFN-3.5 & 0.3134 & 0.3196 & 0.3146 & 0.8056 & 0.8190 \\
+ & TabICLv2 & 0.3130 & 0.3540 & 0.3272 & 0.8683 & 0.8843 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.92\columnwidth]{figures/brier_score_incremental_synthetic_utility.pdf}
+    \vspace{-5pt}
+    \caption{\textbf{Primary incremental synthetic utility in Brier score (Real-Only minus Mixed).} Positive values indicate improvement. Degradation is universal except CatBoost Playground at $B{=}1{,}000$ ($+0.0016$, CI $[-0.0044, +0.0076]$), driven by the seed-45 early-stopping outlier.}
+    \label{fig:brier_delta}
+    \vspace{-4pt}
+\end{figure}
+
+\subsection{Controlled Factor Comparisons}
+\paragraph{Synthetic Source Effect (Playground S5E12 vs. Original Synthetic).}
+Across all 12 matched model--budget cells, Playground S5E12 incurs smaller ROC-AUC losses than Original Synthetic (e.g., at $B{=}1{,}000$: CatBoost $-0.0396$ vs.\ $-0.0738$; FT-Transformer $-0.0358$ vs.\ $-0.0789$; TabPFN-3.5 $-0.0005$ vs.\ $-0.0076$; TabICLv2 $-0.0170$ vs.\ $-0.0558$). However, Playground S5E12 is not uniformly superior across all metrics: FT-Transformer exhibits worse log loss under Playground S5E12 than Original Synthetic at $B{=}250$ ($0.6345$ vs.\ $0.6262$) and $B{=}500$ ($0.5314$ vs.\ $0.5041$).
+
+\paragraph{Budget and Mixture-Ratio Progression.}
+As $B$ increases from 250 to 1,000, the real fitting count increases from 200 to 800 while the synthetic share simultaneously drops from 90\% ($1{,}800/2{,}000$) to 60\% ($1{,}200/2{,}000$). Consequently, the narrowing penalty observed for TabPFN-3.5 (Original: $-0.0621 \to -0.0303 \to -0.0076$; Playground: $-0.0130 \to -0.0121 \to -0.0005$) and TabICLv2 (Original: $-0.1101 \to -0.0956 \to -0.0558$) reflects the \emph{coupled} effect of more real labels and a smaller synthetic fraction. Notably, CatBoost and FT-Transformer under Original Synthetic do not recover even at $B{=}1{,}000$ ($-0.0738$ and $-0.0789$ ROC-AUC).
+
+\subsection{Diagnostic Case Analyses}
+\paragraph{CatBoost Seed-45 Calibration Outlier.}
+CatBoost under Playground S5E12 at $B{=}1{,}000$ produces the \emph{only} positive primary mean effects in the entire study: $+0.0016$ Brier (CI $[-0.0044, +0.0076]$) and $+0.0039$ log loss (CI $[-0.0122, +0.0206]$). Seed-level inspection reveals that 4 of 5 seeds actually worsen under mixing, and the positive mean is driven entirely by seed 45. On seed 45, real-only CatBoost peaked in validation ROC-AUC at iteration 6 (7 trees), compared with 52--94 trees on the other four seeds. The selected seven-tree model retained ROC-AUC $0.8405$ but had poorer probability scores (real-only Brier $0.1506$, log loss $0.4840$, versus $0.099$--$0.106$ Brier on other seeds). CatBoost trains with Logloss but selects checkpoints using validation AUC. The short selected model is a plausible contributor to the discrepancy, not a demonstrated causal explanation; no checkpoint-selection intervention was tested.
+
+\paragraph{FT-Transformer Consistent Degradation.}
+FT-Transformer degrades across all 24 primary metric--cell comparisons, with every 95\% bootstrap interval strictly below zero. All runs stopped via patience between epochs 21 and 101 (never hitting the 200-epoch ceiling). Seven low-budget mixed runs selected epoch 1 or 2, showing that the highest observed NHANES validation AUC occurred early in these runs; yet even at $B{=}1{,}000$, where best checkpoints occurred at epochs 10--42, ROC-AUC still dropped by $-0.0789$ (Original) and $-0.0358$ (Playground).
+
+\paragraph{Divergent Foundation-Model Sensitivity (TabPFN-3.5 vs. TabICLv2).}
+Under real-only supervision at $B{=}1{,}000$, TabICLv2 achieves the highest observed mean ROC-AUC ($0.8608$) and lowest log loss ($0.3130$), closely followed by TabPFN-3.5 ($0.8569$ ROC-AUC, $0.0987$ Brier). Yet under mixed contexts, their behaviors diverge sharply: TabPFN-3.5 largely absorbs Playground S5E12 rows at $B{=}1{,}000$ ($\Delta{=}-0.0005$ ROC-AUC), whereas TabICLv2 worsens in \textbf{30/30} paired seed comparisons across all four metrics (23/24 intervals strictly below zero), including a $-0.1101$ ROC-AUC drop at $B{=}250$ under Original Synthetic (even worse than its synthetic-only anchor of $0.7832$). This demonstrates that strong real-only in-context performance does not imply robustness to mixed-domain labeled contexts.
+
+%-------------------------------------------------------------------------
+\section{Discussion, Limitations, and Broader Impact}
+\label{sec:discussion}
+
+\paragraph{What Was Learned.}
+Our experiments establish three clear lessons for synthetic-to-real tabular adaptation. First, \emph{matched real-only baselines are indispensable}: evaluating mixed pipelines solely against synthetic-only anchors would make augmentation appear beneficial on calibration (24/24) and often on ROC-AUC (16/24), completely obscuring the fact that using the same real fitting rows alone achieves higher mean ROC-AUC and AP in every primary comparison. Second, \emph{unweighted synthetic mixing generally reduced discrimination and probability quality in this benchmark}. Prevalence and measurement differences are plausible contributors, but their separate causal effects were not identified. Third, \emph{foundation-model architectures differ substantially in mixed-context resilience}: TabPFN-3.5 exhibited smaller observed ROC-AUC penalties across the tested conditions. This is a descriptive result for fixed model profiles, not a general architectural-superiority claim.
+
+\paragraph{Limitations and Threats to Validity.}
+Several scope boundaries govern interpretation:
+\begin{itemize}[leftmargin=1.1em,itemsep=0.5pt,topsep=1pt]
+    \item \textbf{Coupled Budget and Mixture Ratio:} Fixing $N_{\text{mix}}{=}2{,}000$ couples larger $b$ with smaller $S{=}2{,}000{-}b$; disentangling these requires sweeping $S$ at fixed $b$.
+    \item \textbf{Unweighted Cohort Scope:} NHANES survey weights (\texttt{WTMEC2YR}) and cluster/strata variables (\texttt{SDMVPSU}, \texttt{SDMVSTRA}) were excluded; results reflect unweighted complete-case cohort performance ($N{=}4{,}306$), not U.S.\ population estimates.
+    \item \textbf{Exploratory Split and Conditional Intervals:} All 220 runs share one held-out NHANES test split ($n{=}646$); bootstrap intervals are pointwise (unadjusted for multiplicity) and conditional on the five fitted seed pairs.
+    \item \textbf{Validation Asymmetry and Measurement Shift:} Frozen foundation models left $\mathcal{V}^{(r)}_v$ unused, whereas task-trained models used it for early stopping. NHANES measurement approximations (top-coded age/alcohol, weekday sleep, 100-cigarette smoking threshold, collapsed ethnicity) also contribute to domain shift.
+\end{itemize}
+
+\paragraph{Computational Cost.}
+All 220 runs completed in under 48 minutes on UCF Newton (6.4\,min CPU for CatBoost; 11--16\,min on one H100 GPU per neural/foundation family), plus 35\,min for 2,000-replicate bootstrap aggregation.
+
+\paragraph{Ethical, Privacy, Safety, and Societal Considerations.}
+NHANES 2015--2016 data are public-use records governed by the NCHS Data User Agreement; no re-identification or record linkage was attempted. Clinically, poor synthetic-only probability scores (Brier ${\sim}0.30$, log loss ${\sim}0.85$) caution against assuming clinical suitability from synthetic-benchmark performance. These scores alone do not determine the direction of calibration error or quantify clinical harms. Clinical use would require independent validation, calibration assessment, and decision-specific evaluation. Harmonizing \texttt{ethnicity} and binary \texttt{gender} also collapses demographic granularity, warranting subgroup fairness audits before clinical use.
+
+\paragraph{Future Work.}
+Promising directions include prevalence-adjusted or importance-weighted mixing~\cite{SugiyamaCovariateShiftAdaptation,lipton2018detectingcorrectinglabelshift}, localized context retrieval~\cite{guta2026localizedtabiclv2scalingtabular}, post-hoc calibration~\cite{GuoConfidenceCalibration}, domain-informed feature removal with random controls~\cite{HookerBenchmarkInterpretability}, and survey-weighted evaluation on additional NHANES cycles.
+
+%-------------------------------------------------------------------------
+\section{Conclusion}
+\label{sec:conclusion}
+
+We evaluated whether augmenting scarce NHANES 2015--2016 clinical records with two public synthetic diabetes datasets improves binary diabetes prediction across CatBoost, FT-Transformer, TabPFN-3.5, and TabICLv2. Across our 220-run nested-budget benchmark with paired stratified participant-bootstrap inference, neither synthetic source produced a positive mean ROC-AUC or AP effect over matched real-only supervision: 0/24 settings yielded positive mean ROC-AUC or AP gains, and 0/96 intervals lay strictly above zero. Although mixed pipelines improved probability quality over synthetic-only anchors with poor probability scores (24/24 Brier and log-loss gains), real-only controls achieved higher mean ROC-AUC and AP in every primary comparison, with TabPFN-3.5 showing the smallest penalties and TabICLv2 and task-trained models suffering marked losses. Public synthetic health tables should therefore not be assumed beneficial for real-world tabular augmentation without matched real-only controls, proper scoring rules, and explicit domain-shift mitigation.
+
+\clearpage
+{\small
+\bibliographystyle{ieeenat_fullname}
+\bibliography{references}
+}
+
+\end{document}

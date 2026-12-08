@@ -282,7 +282,10 @@ def _limits(values: list[float], bounds: tuple[float, float]) -> tuple[float, fl
 
 
 def absolute_figure(data: FigureData, plt: Any, metric: str = "roc_auc") -> Any:
-    figure, axes = plt.subplots(2, 2, figsize=(9.4, 7), sharex=True, sharey=True)
+    compact = metric == "roc_auc"
+    figure, axes = plt.subplots(1 if compact else 2, 4 if compact else 2,
+                               figsize=(7.0, 2.7) if compact else (6.8, 4.8),
+                               sharex=True, sharey=True)
     absolute = data.absolute_by_metric[metric]
     limits = _limits([v for row in absolute for v in row["values"]],
                      (0, float("inf") if metric == "log_loss" else 1))
@@ -307,10 +310,18 @@ def absolute_figure(data: FigureData, plt: Any, metric: str = "roc_auc") -> Any:
     if metric in METRICS[2:]:
         label += " (lower is better)"
     figure.supylabel(f"NHANES test {label}")
-    handles, labels = axes[0, 0].get_legend_handles_labels()
+    handles, labels = axes.flat[0].get_legend_handles_labels()
     figure.legend(handles, labels, loc="upper center", ncol=3, frameon=False,
-                  bbox_to_anchor=(0.5, 0.995), fontsize=9)
-    figure.tight_layout(rect=(0.03, 0.03, 1, 0.93))
+                  bbox_to_anchor=(0.5, 0.995), fontsize=9.5)
+    if compact:
+        for axis in axes.flat:
+            axis.title.set_fontsize(10)
+            axis.tick_params(labelsize=9)
+        figure.supxlabel("Available real-label budget", fontsize=10)
+        figure.supylabel(f"NHANES test {label}", fontsize=10)
+        figure.tight_layout(rect=(0.02, 0.05, 1, 0.88), w_pad=0.6)
+    else:
+        figure.tight_layout(rect=(0.03, 0.03, 1, 0.93))
     return figure
 
 
@@ -318,7 +329,7 @@ def effect_figure(data: FigureData, plt: Any, metric: str = "roc_auc",
                   contrast: str = "real_only") -> Any:
     from matplotlib.ticker import FormatStrFormatter, MaxNLocator
 
-    figure, axes = plt.subplots(1, 2, figsize=(10, 6.5), sharex=True, sharey=True)
+    figure, axes = plt.subplots(1, 2, figsize=(6.8, 4.8), sharex=True, sharey=True)
     effects = data.effects_by_metric[metric][contrast]
     bound = float("inf") if metric == "log_loss" else 1
     limits = _limits([0.0, *[r[k] for r in effects for k in ("mean", "lower", "upper")]], (-bound, bound))
@@ -603,13 +614,13 @@ def generate(report_dir: Path, output_dir: Path, *, include_supplementary: bool 
     table_artifacts = {}
     specs = figure_specs(include_supplementary)
     settings: dict[str, Any] = {
-        "backend": "Agg", "png_dpi": 300, "font_family": "DejaVu Sans", "font_size": 10,
+        "backend": "Agg", "png_dpi": 300, "font_family": "DejaVu Sans", "font_size": 11,
         "absolute_budget_axis": "numeric", "seed_offsets": "condition +/-18; seed -6,-3,0,3,6",
         "absolute_bands": False, "interval_rendering": "direct endpoints, independently of point",
         "styles": [dict(zip(("label", "color", "marker", "linestyle"), style)) for style in STYLES],
     }
     try:
-        with plt.rc_context({"font.family": settings["font_family"], "font.size": 10,
+        with plt.rc_context({"font.family": settings["font_family"], "font.size": 11,
                              "pdf.fonttype": 42, "axes.spines.top": False, "axes.spines.right": False}):
             for stem, metric, contrast in specs:
                 figure = (absolute_figure(data, plt, metric) if contrast is None

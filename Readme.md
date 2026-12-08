@@ -10,7 +10,7 @@ FT-Transformer.
 For project progress and contributions, see the
 [project checklist](PROJECT_CHECKLIST.md).
 
-Last reviewed: October 27, 2026.
+Last updated: December 8, 2026 (final-experiment navigation and status).
 
 ## Before you start
 
@@ -170,6 +170,23 @@ verification. Neither experiment adapter downloads weights during a research run
 FT-Transformer starts from initialized weights. Setup for one model does not
 complete checkpoint setup for the others.
 
+## Run the final Candidate A experiments
+
+The final study contains **220 runs across four models and five paired seeds**,
+comparing real-only, mixed real/synthetic, and synthetic-only pipelines on NHANES.
+Follow the [final experiment execution guide](docs/guides/x03_research_execution.md)
+for prerequisites, validated launch plans, Newton CPU/GPU jobs, completion
+inventory, and verified resume/retry. Use the approved manifest and execution
+freeze; the single-run examples above are the earlier predictive baselines.
+
+Then follow [adaptation reporting and paper figures](docs/guides/adaptation_reporting.md)
+to generate comparisons, bootstrap intervals, and figure/table packages from saved
+runs. Prepared inputs, manifests, checkpoints, and experiment outputs are not all
+included in a fresh clone; follow the linked prerequisites before launching jobs.
+See the [completed results review](docs/results/x03_candidate_a_results.md) for
+findings and execution evidence. The execution guide's opening pending-status
+notes describe launcher development, not the current experiment status.
+
 ## Generate comparison reports
 
 Reporting reads **saved experiment outputs**. Running initial setup alone is
@@ -253,7 +270,7 @@ FT-Transformer use full same-domain validation labels for selection; TabPFN and
 TabICL use training context only. Matching training rows does not match total
 label access, external pretraining, or compute.
 
-Results are descriptive single-seed findings. Average precision depends on
+The initial predictive results above are descriptive single-seed findings; the final Candidate A study uses five paired seeds and the approved bootstrap protocol. Average precision depends on
 prevalence; Brier measures overall probability error and is not a pure calibration
 measure. Current NHANES results describe the held-out survey sample, not
 survey-weighted national-population estimates.
@@ -271,10 +288,14 @@ merged.
 | FT-Transformer predictive comparisons (M10) | [Results review](docs/results/ft_transformer_predictive_results.md); [PR #8](https://github.com/ryan-dozier/cap6614_diabetes_prediction/pull/8) |
 | Four-model automated reporting (E04b) | [PR #9](https://github.com/ryan-dozier/cap6614_diabetes_prediction/pull/9) |
 
-Remaining research work includes the uncertainty/repeat-run protocol, related work,
-the central contribution/adaptation protocol, and subsequent experiments and
-ablations. See [PROJECT_CHECKLIST.md](PROJECT_CHECKLIST.md) for task ownership,
-full commit/PR history, contribution records, and acceptance criteria.
+The final Candidate A study is also complete: 220 verified runs, 48 complete
+comparisons, and the approved five-seed/bootstrap reporting. Research execution
+and results were merged through [PR #17](https://github.com/ryan-dozier/cap6614_diabetes_prediction/pull/17),
+and figure/table packaging through [PR #18](https://github.com/ryan-dozier/cap6614_diabetes_prediction/pull/18).
+The integrated report draft and final AI-assisted review are complete; coauthor
+approval and submission remain to be confirmed. X05–X07 and Candidate B remain
+deferred. See [PROJECT_CHECKLIST.md](PROJECT_CHECKLIST.md) for current ownership,
+contributions, acceptance evidence, and remaining deliverables.
 
 ## Repository map and technical references
 
